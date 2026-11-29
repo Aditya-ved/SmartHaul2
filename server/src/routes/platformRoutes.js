@@ -12,7 +12,8 @@ const {
     createOrGetConversation,
     getConversations,
     getMessages,
-    sendMessage
+    sendMessage,
+    exportPaymentsCsv
 } = require("../controllers/platformController");
 
 router.use(protect);
@@ -22,6 +23,7 @@ router.get("/notifications", getNotifications);
 router.patch("/notifications/read", markNotificationsRead);
 router.patch("/notifications/:id/read", markNotificationRead);
 router.get("/payments", getPayments);
+router.get("/payments/export/csv", exportPaymentsCsv);
 router.get("/dashboard", getDashboardInsights);
 router.get("/conversations", getConversations);
 router.post("/conversations", createOrGetConversation);

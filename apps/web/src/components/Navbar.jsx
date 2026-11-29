@@ -12,6 +12,7 @@ function Navbar() {
     const [checking, setChecking] = useState(true);
     const [open, setOpen] = useState(false);
     const [logoutOpen, setLogoutOpen] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
 
     useEffect(() => {
         let active = true;
@@ -23,6 +24,8 @@ function Navbar() {
             try {
                 const { data } = await api.get("/auth/me");
                 if (active) setUser(data.user);
+                const notificationResult = await api.get("/platform/notifications", { params: { unread: "true", limit: 1 } });
+                if (active) setUnreadCount(notificationResult.data.unreadCount || 0);
             } catch {
                 localStorage.removeItem("smarthaul_token");
             } finally {
@@ -66,8 +69,11 @@ function Navbar() {
                     <ThemeToggle />
                     {!checking && (user ? (
                         <>
-                            {["sender", "individual_owner", "company_admin"].includes(user.role) && (
-                                <Button asChild variant="ghost" size="icon"><Link to="/notifications" aria-label="Notifications"><Bell size={18} /></Link></Button>
+                            {user && (
+                                <span className="relative">
+                                    <Button asChild variant="ghost" size="icon"><Link to="/notifications" aria-label="Notifications"><Bell size={18} /></Link></Button>
+                                    {unreadCount > 0 && <span className="pointer-events-none absolute right-0 top-0 rounded-full bg-[#b91c1c] px-1.5 py-0.5 text-[10px] font-bold text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+                                </span>
                             )}
                             <Button asChild variant="ghost"><Link to={dashboard}><LayoutDashboard size={17} /> Dashboard</Link></Button>
                             <Button variant="secondary" onClick={() => setLogoutOpen(true)}><LogOut size={17} /> Log out</Button>
@@ -93,18 +99,18 @@ function Navbar() {
                         ) : (
                             <div className="grid grid-cols-2 gap-3"><Button asChild variant="secondary"><Link to="/login">Log in</Link></Button><Button asChild><Link to="/register">Sign up</Link></Button></div>
                         )}
-                        <ConfirmDialog
-                            open={logoutOpen}
-                            onOpenChange={setLogoutOpen}
-                            title="Log out of SmartHaul?"
-                            description="You will need to sign in again to access your workspace."
-                            confirmLabel="Log out"
-                            destructive
-                            onConfirm={logout}
-                        />
                     </div>
                 </nav>
             )}
+            <ConfirmDialog
+                open={logoutOpen}
+                onOpenChange={setLogoutOpen}
+                title="Log out of SmartHaul?"
+                description="You will need to sign in again to access your workspace."
+                confirmLabel="Log out"
+                destructive
+                onConfirm={logout}
+            />
         </header>
     );
 }

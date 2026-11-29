@@ -10,6 +10,8 @@ import { Card } from "../components/ui/card";
 import BackButton from "../components/BackButton";
 import ThemeToggle from "../components/ThemeToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
+import ErrorState from "../components/ErrorState";
+import { ListSkeleton } from "../components/Skeleton";
 
 const formatLocation = (location) => {
     if (!location) return "Not available";
@@ -25,17 +27,20 @@ function DriverDashboard() {
     const [updating, setUpdating] = useState("");
     const [logoutOpen, setLogoutOpen] = useState(false);
     const [insights, setInsights] = useState(null);
+    const [driverAvailability, setDriverAvailability] = useState("available");
 
     const load = async () => {
         setLoading(true);
         setError("");
         try {
-            const [workResult, insightResult] = await Promise.all([
+            const [workResult, insightResult, profileResult] = await Promise.all([
                 api.get("/drivers/my-work"),
-                api.get("/platform/dashboard")
+                api.get("/platform/dashboard"),
+                api.get("/auth/me")
             ]);
             setData(workResult.data);
             setInsights(insightResult.data.insights || null);
+            setDriverAvailability(profileResult.data.user.driverAvailability || "available");
         } catch (err) {
             setError(err.response?.data?.message || "Unable to load your work.");
         } finally {
@@ -66,6 +71,16 @@ function DriverDashboard() {
         navigate("/login", { replace: true });
     };
 
+    const changeAvailability = async (event) => {
+        const value = event.target.value;
+        setDriverAvailability(value);
+        try {
+            await api.patch("/auth/me", { driverAvailability: value });
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to update driver status.");
+        }
+    };
+
     const totalCapacity = data.vehicles.reduce((total, vehicle) => total + (vehicle.capacityKg || 0), 0);
     const availableCapacity = data.vehicles.reduce((total, vehicle) => total + (vehicle.availableCapacityKg || 0), 0);
     const active = data.shipments.filter((shipment) => ["booked", "in_transit"].includes(shipment.status)).length;
@@ -74,13 +89,13 @@ function DriverDashboard() {
         <div className="min-h-screen bg-[#f7f7f7]">
             <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-[#e5e5e5] bg-white px-4 sm:px-8">
                 <div className="flex items-center gap-3"><BrandMark compact /><div><p className="font-semibold">SmartHaul Driver</p><p className="text-xs text-[#9a9a9a]">Driver workspace</p></div></div>
-                <div className="flex gap-2"><ThemeToggle /><Button variant="secondary" size="icon" onClick={load} aria-label="Refresh"><RefreshCw size={17} /></Button><Button variant="secondary" onClick={() => setLogoutOpen(true)}><LogOut size={17} /><span className="hidden sm:inline">Log out</span></Button></div>
+                <div className="flex gap-2"><select aria-label="Driver availability" value={driverAvailability} onChange={changeAvailability} className="hidden min-h-10 w-32 sm:block"><option value="available">Available</option><option value="busy">Busy</option><option value="offline">Offline</option></select><ThemeToggle /><Button variant="secondary" size="icon" onClick={load} aria-label="Refresh"><RefreshCw size={17} /></Button><Button variant="secondary" onClick={() => setLogoutOpen(true)}><LogOut size={17} /><span className="hidden sm:inline">Log out</span></Button></div>
             </header>
             <main className="mx-auto max-w-[1200px] p-4 pb-24 sm:p-8">
                 <BackButton to="/" label="Home" className="-ml-3 mb-4" />
                 <div className="mb-6"><p className="text-xs text-[#533afd]">Driver workspace</p><h1 className="mt-2 text-[36px] font-bold leading-[44px]">My deliveries</h1></div>
                 {error && <Alert variant="destructive" className="mb-5">{error}</Alert>}
-                {loading ? <div className="py-20 text-center text-sm text-[#5e5e5e]">Loading assigned work...</div> : <>
+                {loading ? <ListSkeleton rows={4} /> : error && !data.vehicles.length && !data.shipments.length ? <ErrorState message={error} onRetry={load} /> : <>
                     <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[
                         ["Assigned vehicles", data.vehicles.length, Warehouse],
                         ["Total capacity", `${totalCapacity.toLocaleString("en-IN")} kg`, Weight],

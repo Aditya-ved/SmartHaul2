@@ -22,4 +22,22 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+api.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+        const config = error.config;
+        const shouldRetry = !config?._retried && (!error.response || error.response.status >= 500);
+        if (shouldRetry) {
+            config._retried = true;
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            return api(config);
+        }
+        if (error.response?.status === 401) {
+            localStorage.removeItem("smarthaul_token");
+            window.dispatchEvent(new CustomEvent("session-expired"));
+        }
+        return Promise.reject(error);
+    }
+);
+
 export default api;

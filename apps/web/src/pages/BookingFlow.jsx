@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { toast } from "sonner";
 import api from "../services/api";
+import CopyShareActions from "../components/CopyShareActions";
 
 function BookingFlow() {
     const [searchParams] = useSearchParams();
@@ -26,6 +27,7 @@ function BookingFlow() {
     });
     const [goodsType, setGoodsType] = useState("packaged");
     const [loading, setLoading] = useState(true);
+    const [createdBooking, setCreatedBooking] = useState(null);
 
     useEffect(() => {
         let active = true;
@@ -86,7 +88,8 @@ function BookingFlow() {
         }
         setSubmitting(true);
         try {
-            await api.post("/bookings/lifecycle", { shipmentId, vehicleId });
+            const { data } = await api.post("/bookings/lifecycle", { shipmentId, vehicleId });
+            setCreatedBooking(data.booking);
             toast.success("Booking request created");
         } catch (err) {
             toast.error(err.response?.data?.message || "Unable to create booking");
@@ -143,6 +146,7 @@ function BookingFlow() {
                             {step === 3 && (
                                 <div>
                                     <h1 className="text-[28px] font-bold">Confirm details</h1>
+                                    {shipmentId && <p className="mt-2 flex items-center gap-1 font-mono text-xs text-[#5e5e5e]">Booking shipment #{shipmentId.slice(-8).toUpperCase()} <CopyShareActions id={shipmentId} type="shipment" /></p>}
                                     <div className="mt-6 space-y-4">
                                         <div className="flex items-center gap-3 rounded-[12px] bg-[#f7f7f7] p-4">
                                             <MapPin size={20} />
@@ -160,6 +164,7 @@ function BookingFlow() {
                                 </div>
                             )}
 
+                            {createdBooking && <div className="mt-5 rounded-[12px] bg-[#dcf5e4] p-4 text-sm text-[#15803d]">Booking created: <span className="font-mono">#{createdBooking._id.slice(-8).toUpperCase()}</span> <CopyShareActions id={createdBooking.shipmentId || shipmentId} type="booking" /></div>}
                             <div className="mt-8 flex justify-between">
                                 <Button variant="secondary" disabled={step === 1} onClick={() => setStep(step - 1)}>Back</Button>
                                 {step < 3

@@ -24,6 +24,12 @@ function Marketplace() {
         setLoading(true);
         setError("");
         try {
+            const historyItem = [fromCity, toCity, query].filter(Boolean).join(" -> ");
+            if (historyItem) {
+                const history = JSON.parse(localStorage.getItem("marketplace_search_history") || "[]");
+                const next = [historyItem, ...history.filter((item) => item !== historyItem)].slice(0, 8);
+                localStorage.setItem("marketplace_search_history", JSON.stringify(next));
+            }
             const { data } = await api.get("/vehicles/public", {
                 params: {
                     pickupCity: fromCity || undefined,

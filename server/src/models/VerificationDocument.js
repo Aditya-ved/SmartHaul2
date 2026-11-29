@@ -8,7 +8,9 @@ const verificationDocumentSchema = new mongoose.Schema({
     fileUrl: { type: String, required: true },
     status: { type: String, enum: ["pending", "verified", "rejected"], default: "pending", index: true },
     reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-    reviewerNote: { type: String, trim: true, default: "" }
+    reviewerNote: { type: String, trim: true, default: "" },
+    expiresAt: { type: Date, default: null },
+    reminderSentAt: { type: Date, default: null }
 }, { timestamps: true });
 
 module.exports = mongoose.model("VerificationDocument", verificationDocumentSchema);

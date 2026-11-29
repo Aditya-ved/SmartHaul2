@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import ProtectedRoute from "./components/ProtectedRoute";
 import BackButton from "./components/BackButton";
+import ScrollToTop from "./components/ScrollToTop";
 
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
@@ -28,6 +29,8 @@ const Messages = lazy(() => import("./pages/Messages"));
 const TrustCenter = lazy(() => import("./pages/TrustCenter"));
 const Operations = lazy(() => import("./pages/Operations"));
 const Support = lazy(() => import("./pages/Support"));
+const Forbidden = lazy(() => import("./pages/Forbidden"));
+const Maintenance = lazy(() => import("./pages/Maintenance"));
 
 const LoadingScreen = () => (
     <div className="grid min-h-screen place-items-center bg-[#f7f7f7] text-sm text-[#5e5e5e]">
@@ -37,6 +40,7 @@ const LoadingScreen = () => (
 function App() {
     return (
         <BrowserRouter>
+            <ScrollToTop />
             <Suspense fallback={<LoadingScreen />}>
             <Routes>
                 <Route path="/" element={<Home />} />
@@ -44,11 +48,14 @@ function App() {
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password/:token" element={<ForgotPassword />} />
+                <Route path="/403" element={<Forbidden />} />
+                <Route path="/maintenance" element={<Maintenance />} />
                 <Route path="/support" element={<Support />} />
                 <Route path="/marketplace" element={<Marketplace />} />
                 <Route path="/tracking" element={<Tracking />} />
                 <Route path="/tracking/:shipmentId" element={<Tracking />} />
                 <Route path="/vehicles/:vehicleId" element={<VehicleDetails />} />
+                <Route element={<ProtectedRoute />}><Route path="/notifications" element={<Notifications />} /></Route>
 
                 <Route
                     element={
@@ -66,7 +73,6 @@ function App() {
                     <Route path="/drivers" element={<DriverManagement />} />
                     <Route path="/shipments" element={<ShipmentManagement />} />
                     <Route path="/profile" element={<Profile />} />
-                    <Route path="/notifications" element={<Notifications />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/shipment-history" element={<ShipmentHistory />} />
                     <Route path="/fleet-optimization" element={<FleetOptimization />} />
@@ -97,6 +103,7 @@ function App() {
                         path="/admin-dashboard"
                         element={<AdminDashboard />}
                     />
+                    <Route path="/notifications" element={<Notifications />} />
                 </Route>
                 <Route path="*" element={<div className="grid min-h-screen place-items-center bg-[#f7f7f7] px-4 text-center"><div><BackButton to="/" label="Home" className="mx-auto mb-5" /><h1 className="text-[36px] font-bold">Page not found</h1><p className="mt-2 text-[#5e5e5e]">The page you requested does not exist.</p></div></div>} />
             </Routes>

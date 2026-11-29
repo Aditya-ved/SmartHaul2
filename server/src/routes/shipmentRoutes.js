@@ -8,7 +8,8 @@ const {
     getShipmentById,
     updateShipment,
     cancelShipment,
-    updateShipmentStatus
+    updateShipmentStatus,
+    exportShipmentsCsv
 } = require("../controllers/shipmentController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -17,6 +18,7 @@ router.use(protect);
 
 router.post("/", createShipment);
 router.get("/", getMyShipments);
+router.get("/export/csv", exportShipmentsCsv);
 router.get("/:id", getShipmentById);
 router.put("/:id", updateShipment);
 router.delete("/:id", cancelShipment);

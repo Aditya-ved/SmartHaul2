@@ -70,15 +70,17 @@ const findMatchingVehicles = async (req, res) => {
                 return {
                     vehicle,
                     matchScore: Math.round(routeScore + capacityRatio),
-                    capacityFit: availableCapacity
+                    capacityFit: availableCapacity,
+                    estimatedSavings: exactPickup && exactDestination ? 2500 : exactPickup || exactDestination ? 1200 : 500
                 };
             })
             .filter(Boolean)
             .sort((first, second) => second.matchScore - first.matchScore)
-            .map(({ vehicle, matchScore, capacityFit }) => ({
+            .map(({ vehicle, matchScore, capacityFit, estimatedSavings }) => ({
                 ...vehicle.toObject(),
                 matchScore,
-                capacityFit
+                capacityFit,
+                estimatedSavings
             }));
 
         return res.status(200).json({

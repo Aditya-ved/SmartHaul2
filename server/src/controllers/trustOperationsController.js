@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 const VerificationDocument = require("../models/VerificationDocument");
 const Review = require("../models/Review");
 const SupportTicket = require("../models/SupportTicket");
@@ -9,9 +10,9 @@ const Shipment = require("../models/Shipment");
 const Vehicle = require("../models/Vehicle");
 
 const createDocument = async (req, res) => {
-    const { type, fileName, fileUrl, vehicleId } = req.body;
+    const { type, fileName, fileUrl, vehicleId, expiresAt } = req.body;
     if (!type || !fileName || !fileUrl) return res.status(400).json({ success: false, message: "Document type, name and URL are required" });
-    const document = await VerificationDocument.create({ userId: req.user.id, vehicleId: vehicleId || null, type, fileName, fileUrl });
+    const document = await VerificationDocument.create({ userId: req.user.id, vehicleId: vehicleId || null, type, fileName, fileUrl, expiresAt: expiresAt ? new Date(expiresAt) : null });
     res.status(201).json({ success: true, document });
 };
 
@@ -25,7 +26,7 @@ const reviewDocument = async (req, res) => {
     if (req.user.role !== "admin") return res.status(403).json({ success: false, message: "Admin access required" });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid document" });
     if (!["verified", "rejected"].includes(req.body.status)) return res.status(400).json({ success: false, message: "Invalid review status" });
-    const document = await VerificationDocument.findByIdAndUpdate(req.params.id, { status: req.body.status, reviewerId: req.user.id, reviewerNote: req.body.reviewerNote || "" }, { new: true });
+    const document = await VerificationDocument.findByIdAndUpdate(req.params.id, { status: req.body.status, reviewerId: req.user.id, reviewerNote: req.body.reviewerNote || "" }, { returnDocument: "after" });
     if (!document) return res.status(404).json({ success: false, message: "Document not found" });
     res.status(200).json({ success: true, document });
 };
@@ -93,9 +94,92 @@ const updateTracking = async (req, res) => {
         longitude: req.body.longitude ?? null,
         updatedAt: new Date()
     };
+    if (req.body.latitude != null && req.body.longitude != null) {
+        shipment.tracking.history.push({
+            address: req.body.address || "",
+            latitude: req.body.latitude,
+            longitude: req.body.longitude,
+            recordedAt: new Date()
+        });
+        if (req.body.event) {
+            shipment.tracking.events.push({
+                type: ["pickup_enter", "pickup_exit", "delay", "delivery_enter", "delivered", "gps"].includes(req.body.event)
+                    ? req.body.event : "gps",
+                message: req.body.message || "",
+                latitude: req.body.latitude,
+                longitude: req.body.longitude,
+                occurredAt: new Date()
+            });
+        }
+    }
     if (req.body.estimatedArrival) shipment.tracking.estimatedArrival = new Date(req.body.estimatedArrival);
     await shipment.save();
     res.status(200).json({ success: true, tracking: shipment.tracking });
+};
+
+const createProofOfDelivery = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.shipmentId)) return res.status(400).json({ success: false, message: "Invalid shipment" });
+    const shipment = await Shipment.findById(req.params.shipmentId);
+    if (!shipment) return res.status(404).json({ success: false, message: "Shipment not found" });
+    if (shipment.status === "delivered") return res.status(409).json({ success: false, message: "Shipment is already delivered" });
+    if (!shipment.bookedVehicleId) return res.status(403).json({ success: false, message: "No vehicle is assigned" });
+    const vehicle = await Vehicle.findById(shipment.bookedVehicleId).select("ownerId assignedDriver");
+    if (!vehicle || (vehicle.ownerId.toString() !== req.user.id && vehicle.assignedDriver?.toString() !== req.user.id)) {
+        return res.status(403).json({ success: false, message: "Only the assigned owner or driver can complete delivery" });
+    }
+    const otp = String(req.body.otp || "").trim();
+    if (!/^\d{6}$/.test(otp)) return res.status(400).json({ success: false, message: "A 6-digit delivery OTP is required" });
+    shipment.proofOfDelivery.otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+    shipment.proofOfDelivery.receiverName = req.body.receiverName || "";
+    shipment.proofOfDelivery.signatureUrl = req.body.signatureUrl || "";
+    shipment.proofOfDelivery.photoUrls = Array.isArray(req.body.photoUrls) ? req.body.photoUrls : [];
+    shipment.proofOfDelivery.latitude = req.body.latitude ?? null;
+    shipment.proofOfDelivery.longitude = req.body.longitude ?? null;
+    shipment.proofOfDelivery.deliveredAt = new Date();
+    shipment.status = "delivered";
+    await shipment.save();
+    res.status(200).json({ success: true, proofOfDelivery: shipment.proofOfDelivery, shipment });
+};
+
+const verifyDeliveryOtp = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.shipmentId)) return res.status(400).json({ success: false, message: "Invalid shipment" });
+    const shipment = await Shipment.findById(req.params.shipmentId).select("+proofOfDelivery.otpHash");
+    if (!shipment) return res.status(404).json({ success: false, message: "Shipment not found" });
+    if (shipment.senderId.toString() !== req.user.id) return res.status(403).json({ success: false, message: "Only the sender can verify delivery" });
+    const otpHash = crypto.createHash("sha256").update(String(req.body.otp || "")).digest("hex");
+    if (!shipment.proofOfDelivery.otpHash || otpHash !== shipment.proofOfDelivery.otpHash) {
+        return res.status(400).json({ success: false, message: "Invalid delivery OTP" });
+    }
+    shipment.proofOfDelivery.otpVerified = true;
+    await shipment.save();
+    res.status(200).json({ success: true, verified: true });
+};
+
+const addDisputeEvidence = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid dispute" });
+    const { fileName, fileUrl } = req.body;
+    if (!fileName || !fileUrl) return res.status(400).json({ success: false, message: "File name and URL are required" });
+    const dispute = await Dispute.findById(req.params.id);
+    if (!dispute) return res.status(404).json({ success: false, message: "Dispute not found" });
+    if (dispute.openedBy.toString() !== req.user.id && req.user.role !== "admin") return res.status(403).json({ success: false, message: "Not authorized" });
+    dispute.evidence.push({ fileName, fileUrl, uploadedBy: req.user.id });
+    await dispute.save();
+    res.status(200).json({ success: true, dispute });
+};
+
+const resolveDispute = async (req, res) => {
+    if (req.user.role !== "admin") return res.status(403).json({ success: false, message: "Admin access required" });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid dispute" });
+    if (!["under_review", "resolved", "rejected"].includes(req.body.status)) return res.status(400).json({ success: false, message: "Invalid dispute status" });
+    const dispute = await Dispute.findByIdAndUpdate(req.params.id, {
+        status: req.body.status,
+        resolution: req.body.resolution || "",
+        refundAmount: Math.max(Number(req.body.refundAmount) || 0, 0),
+        resolvedBy: req.user.id,
+        resolvedAt: req.body.status === "under_review" ? null : new Date()
+    }, { returnDocument: "after" });
+    if (!dispute) return res.status(404).json({ success: false, message: "Dispute not found" });
+    res.status(200).json({ success: true, dispute });
 };
 
 const getTracking = async (req, res) => {
@@ -114,4 +198,25 @@ const getTracking = async (req, res) => {
     res.status(200).json({ success: true, status: shipment.status, tracking: shipment.tracking });
 };
 
-module.exports = { createDocument, getDocuments, reviewDocument, createReview, createSupportTicket, getSupportTickets, createDispute, getMaintenance, createMaintenance, updateTracking, getTracking };
+const getDisputes = async (req, res) => {
+    const filter = req.user.role === "admin" ? {} : { openedBy: req.user.id };
+    const disputes = await Dispute.find(filter).populate("bookingId openedBy", "route status fullName").sort({ createdAt: -1 });
+    res.status(200).json({ success: true, disputes });
+};
+
+const getExpiringDocuments = async (req, res) => {
+    if (req.user.role !== "admin") return res.status(403).json({ success: false, message: "Admin access required" });
+    const inThirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const documents = await VerificationDocument.find({
+        expiresAt: { $ne: null, $lte: inThirtyDays },
+        status: "verified"
+    }).populate("userId vehicleId", "fullName vehicleNumber").sort({ expiresAt: 1 });
+    res.status(200).json({ success: true, documents });
+};
+
+module.exports = {
+    createDocument, getDocuments, reviewDocument, createReview, createSupportTicket,
+    getSupportTickets, createDispute, getDisputes, addDisputeEvidence, resolveDispute,
+    getMaintenance, createMaintenance, updateTracking, getTracking,
+    createProofOfDelivery, verifyDeliveryOtp, getExpiringDocuments
+};

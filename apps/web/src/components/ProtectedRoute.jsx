@@ -40,11 +40,7 @@ function ProtectedRoute({ allowedRoles }) {
     }
 
     if (allowedRoles && !allowedRoles.includes(user.role)) {
-        if (user.role === "driver") {
-            return <Navigate to="/driver-dashboard" replace />;
-        }
-
-        return <Navigate to="/dashboard" replace />;
+        return <Navigate to="/403" replace />;
     }
 
     return <Outlet />;

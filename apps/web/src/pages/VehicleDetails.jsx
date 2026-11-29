@@ -18,7 +18,12 @@ function VehicleDetails() {
     const [estimate, setEstimate] = useState(null);
     useEffect(() => {
         api.get(`/vehicles/public/${vehicleId}`)
-            .then(({ data }) => setVehicle(data.vehicle))
+            .then(({ data }) => {
+                setVehicle(data.vehicle);
+                const recent = JSON.parse(localStorage.getItem("recent_vehicles") || "[]");
+                const next = [data.vehicle, ...recent.filter((item) => item._id !== data.vehicle._id)].slice(0, 8);
+                localStorage.setItem("recent_vehicles", JSON.stringify(next));
+            })
             .catch(() => setVehicle(null))
             .finally(() => setLoading(false));
     }, [vehicleId]);

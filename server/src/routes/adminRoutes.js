@@ -5,7 +5,8 @@ const router = express.Router();
 const {
     getPendingVehicles,
     getVehiclesByVerificationStatus,
-    updateVehicleVerification
+    updateVehicleVerification,
+    getAuditLogs
 } = require("../controllers/adminController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -15,6 +16,7 @@ router.use(protect);
 router.use(authorizeRoles("admin"));
 
 router.get("/vehicles/pending", getPendingVehicles);
+router.get("/audit", getAuditLogs);
 
 router.get(
     "/vehicles/:status",

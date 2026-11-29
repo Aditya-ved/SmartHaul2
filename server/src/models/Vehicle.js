@@ -108,6 +108,21 @@ const vehicleSchema = new mongoose.Schema(
             type: String,
             trim: true,
             maxlength: 500
+        },
+        fuelLevelPercent: {
+            type: Number,
+            min: 0,
+            max: 100,
+            default: null
+        },
+        odometerKm: {
+            type: Number,
+            min: 0,
+            default: 0
+        },
+        nextMaintenanceAt: {
+            type: Date,
+            default: null
         }
     },
     {

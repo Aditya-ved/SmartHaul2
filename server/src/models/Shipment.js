@@ -85,7 +85,44 @@ const shipmentSchema = new mongoose.Schema(
                 longitude: { type: Number, default: null },
                 updatedAt: { type: Date, default: null }
             },
-            estimatedArrival: { type: Date, default: null }
+            estimatedArrival: { type: Date, default: null },
+            history: [{
+                latitude: Number,
+                longitude: Number,
+                address: { type: String, trim: true, default: "" },
+                recordedAt: { type: Date, default: Date.now }
+            }],
+            events: [{
+                type: { type: String, enum: ["pickup_enter", "pickup_exit", "delay", "delivery_enter", "delivered", "gps"], default: "gps" },
+                message: { type: String, default: "" },
+                latitude: Number,
+                longitude: Number,
+                occurredAt: { type: Date, default: Date.now }
+            }]
+        },
+        stops: [{
+            address: { type: String, trim: true, default: "" },
+            city: { type: String, trim: true, default: "" },
+            state: { type: String, trim: true, default: "" },
+            pincode: { type: String, trim: true, default: "" },
+            sequence: { type: Number, default: 1 },
+            completedAt: { type: Date, default: null }
+        }],
+        recurrence: {
+            enabled: { type: Boolean, default: false },
+            frequency: { type: String, enum: ["daily", "weekly", "monthly"], default: "weekly" },
+            endDate: { type: Date, default: null },
+            nextPickupDate: { type: Date, default: null }
+        },
+        proofOfDelivery: {
+            otpHash: { type: String, default: null, select: false },
+            otpVerified: { type: Boolean, default: false },
+            receiverName: { type: String, trim: true, default: "" },
+            signatureUrl: { type: String, default: "" },
+            photoUrls: [{ type: String }],
+            deliveredAt: { type: Date, default: null },
+            latitude: { type: Number, default: null },
+            longitude: { type: Number, default: null }
         }
     },
     {

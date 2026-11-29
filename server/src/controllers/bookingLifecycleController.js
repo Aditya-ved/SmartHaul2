@@ -3,6 +3,8 @@ const Booking = require("../models/Booking");
 const Shipment = require("../models/Shipment");
 const Vehicle = require("../models/Vehicle");
 const Notification = require("../models/Notification");
+const { notify } = require("../utils/notificationService");
+const { sendCsv } = require("../utils/csv");
 
 const estimateFare = (weightKg) => {
     const distanceCharge = 8500;
@@ -44,7 +46,7 @@ const createBooking = async (req, res) => {
                     $subtract: [{ $ifNull: ["$availableCapacityKg", "$capacityKg"] }, reservedWeight]
                 }
             }
-        }], { new: true, updatePipeline: true });
+        }], { returnDocument: "after", updatePipeline: true });
         if (!vehicle) return res.status(409).json({ success: false, message: "Truck is unavailable" });
         reservedVehicleId = vehicle._id;
 
@@ -55,7 +57,7 @@ const createBooking = async (req, res) => {
             weightKg: shipment.weightKg, estimate: estimateFare(shipment.weightKg), pickupDate: shipment.pickupDate
         });
         await Shipment.findByIdAndUpdate(shipmentId, { status: "matched", bookedVehicleId: vehicleId });
-        await Notification.create({ userId: vehicle.ownerId, type: "booking_request", title: "New booking request", message: `A ${shipment.weightKg} kg shipment is waiting for confirmation.`, link: "/dashboard" });
+        await notify({ userId: vehicle.ownerId, type: "booking_request", message: `A ${shipment.weightKg} kg shipment is waiting for confirmation.`, link: "/dashboard" });
         bookingCreated = true;
         return res.status(201).json({ success: true, booking });
     } catch (error) {
@@ -78,12 +80,26 @@ const getBookings = async (req, res) => {
         ? { ownerId: req.user.id }
         : { senderId: req.user.id };
     if (req.query.status) filter.status = req.query.status;
+    if (req.query.search) {
+        const search = new RegExp(req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$and = [{ $or: [
+            { "route.pickupCity": search },
+            { "route.deliveryCity": search }
+        ] }];
+    }
+    const sortMap = {
+        newest: { createdAt: -1 },
+        oldest: { createdAt: 1 },
+        pickup: { pickupDate: 1 },
+        fare: { "estimate.total": -1 }
+    };
+    const sort = sortMap[req.query.sort] || sortMap.newest;
 
     const [bookings, total] = await Promise.all([
         Booking.find(filter)
             .populate("vehicleId", "vehicleNumber vehicleType")
             .populate("shipmentId")
-            .sort({ createdAt: -1 })
+            .sort(sort)
             .skip((page - 1) * limit)
             .limit(limit),
         Booking.countDocuments(filter)
@@ -138,6 +154,7 @@ const updateBookingStatus = async (req, res) => {
     }
     booking.status = status;
     if (status === "cancelled") booking.cancelledAt = new Date();
+    if (status === "cancelled" && req.body.cancellationReason?.trim()) booking.cancellationReason = req.body.cancellationReason.trim();
     await booking.save();
     await Shipment.findByIdAndUpdate(booking.shipmentId, {
         $set: status === "cancelled"
@@ -168,7 +185,7 @@ const updateBookingStatus = async (req, res) => {
             }
         }], { updatePipeline: true });
     }
-    await Notification.create({ userId: booking.senderId, type: "booking_status", title: "Booking status updated", message: `Your booking is now ${status.replace("_", " ")}.`, link: `/tracking/${booking.shipmentId}` });
+    await notify({ userId: booking.senderId, type: "booking_status", message: `Your booking is now ${status.replace("_", " ")}.`, link: `/tracking/${booking.shipmentId}` });
     res.status(200).json({ success: true, booking });
 };
 
@@ -178,4 +195,20 @@ const estimate = async (req, res) => {
     res.status(200).json({ success: true, estimate: estimateFare(weightKg) });
 };
 
-module.exports = { createBooking, getBookings, updateBookingStatus, estimate, estimateFare };
+const exportBookingsCsv = async (req, res) => {
+    const filter = req.user.role === "individual_owner" || req.user.role === "company_admin"
+        ? { ownerId: req.user.id } : { senderId: req.user.id };
+    const bookings = await Booking.find(filter).populate("vehicleId", "vehicleNumber").sort({ createdAt: -1 });
+    sendCsv(res, "bookings.csv", [
+        { label: "Booking ID", value: (item) => item._id },
+        { label: "Pickup", value: (item) => item.route.pickupCity },
+        { label: "Delivery", value: (item) => item.route.deliveryCity },
+        { label: "Vehicle", value: (item) => item.vehicleId?.vehicleNumber || "" },
+        { label: "Weight kg", value: (item) => item.weightKg },
+        { label: "Status", value: (item) => item.status },
+        { label: "Fare", value: (item) => item.estimate?.total || 0 },
+        { label: "Cancellation Reason", value: (item) => item.cancellationReason || "" }
+    ], bookings);
+};
+
+module.exports = { createBooking, getBookings, updateBookingStatus, estimate, estimateFare, exportBookingsCsv };

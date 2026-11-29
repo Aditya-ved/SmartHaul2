@@ -2,6 +2,7 @@
 const mongoose = require("mongoose");
 const Vehicle = require("../models/Vehicle");
 const Notification = require("../models/Notification");
+const AuditLog = require("../models/AuditLog");
 
 const getVehiclesByVerificationStatus = async (req, res) => {
     try {
@@ -96,6 +97,15 @@ const updateVehicleVerification = async (req, res) => {
             message: `Vehicle ${vehicle.vehicleNumber} was ${verificationStatus}.`,
             link: "/fleet"
         });
+        await AuditLog.create({
+            actorId: req.user.id,
+            action: `vehicle_${verificationStatus}`,
+            resourceType: "vehicle",
+            resourceId: vehicle._id.toString(),
+            details: { vehicleNumber: vehicle.vehicleNumber, verificationStatus },
+            ipAddress: req.ip,
+            userAgent: req.get("user-agent") || ""
+        });
 
         return res.status(200).json({
             success: true,
@@ -112,8 +122,22 @@ const updateVehicleVerification = async (req, res) => {
     }
 };
 
+const getAuditLogs = async (req, res) => {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
+    const filter = {};
+    if (req.query.action) filter.action = new RegExp(req.query.action.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    if (req.query.resourceType) filter.resourceType = req.query.resourceType;
+    const [logs, total] = await Promise.all([
+        AuditLog.find(filter).populate("actorId", "fullName email role").sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        AuditLog.countDocuments(filter)
+    ]);
+    res.status(200).json({ success: true, logs, total, page, pages: Math.ceil(total / limit) });
+};
+
 module.exports = {
     getPendingVehicles,
     getVehiclesByVerificationStatus,
-    updateVehicleVerification
+    updateVehicleVerification,
+    getAuditLogs
 };

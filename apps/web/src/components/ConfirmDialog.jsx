@@ -10,7 +10,8 @@ function ConfirmDialog({
     confirmLabel = "Confirm",
     destructive = false,
     onConfirm,
-    loading = false
+    loading = false,
+    children
 }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -22,6 +23,7 @@ function ConfirmDialog({
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
+                {children}
                 <div className="mt-6 flex justify-end gap-3">
                     <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={loading}>Cancel</Button>
                     <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={loading}>

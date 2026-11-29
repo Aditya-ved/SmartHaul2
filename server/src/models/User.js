@@ -74,6 +74,43 @@ const userSchema = new mongoose.Schema(
             type: Date,
             default: null,
             select: false
+        },
+        emailVerificationToken: {
+            type: String,
+            default: null,
+            select: false
+        },
+        refreshTokens: {
+            type: [{
+                tokenHash: { type: String, required: true },
+                expiresAt: { type: Date, required: true },
+                createdAt: { type: Date, default: Date.now }
+            }],
+            default: [],
+            select: false
+        },
+        failedLoginAttempts: {
+            type: Number,
+            default: 0,
+            select: false
+        },
+        lockUntil: {
+            type: Date,
+            default: null,
+            select: false
+        },
+        notificationPreferences: {
+            email: { type: Boolean, default: true },
+            sms: { type: Boolean, default: false },
+            push: { type: Boolean, default: true },
+            bookingUpdates: { type: Boolean, default: true },
+            paymentUpdates: { type: Boolean, default: true },
+            deliveryUpdates: { type: Boolean, default: true }
+        },
+        driverAvailability: {
+            type: String,
+            enum: ["available", "busy", "offline"],
+            default: "available"
         }
     },
     {

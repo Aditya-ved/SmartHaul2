@@ -89,7 +89,7 @@ const bookTruck = async (req, res) => {
                 }
             ],
             {
-                new: true,
+                returnDocument: "after",
                 updatePipeline: true
             }
         );
@@ -116,7 +116,7 @@ const bookTruck = async (req, res) => {
                     bookedAt: new Date()
                 }
             },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!updatedShipment) {

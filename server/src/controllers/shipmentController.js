@@ -4,6 +4,8 @@ const Shipment = require("../models/Shipment");
 const Vehicle = require("../models/Vehicle");
 const Booking = require("../models/Booking");
 const Notification = require("../models/Notification");
+const { notify } = require("../utils/notificationService");
+const { sendCsv } = require("../utils/csv");
 
 const createShipment = async (req, res) => {
     try {
@@ -14,7 +16,9 @@ const createShipment = async (req, res) => {
             weightKg,
             dimensions,
             description,
-            pickupDate
+            pickupDate,
+            stops,
+            recurrence
         } = req.body;
 
         if (
@@ -59,7 +63,14 @@ const createShipment = async (req, res) => {
             weightKg,
             dimensions,
             description,
-            pickupDate
+            pickupDate,
+            stops: Array.isArray(stops) ? stops.map((stop, index) => ({ ...stop, sequence: index + 1 })) : [],
+            recurrence: recurrence?.enabled ? {
+                enabled: true,
+                frequency: ["daily", "weekly", "monthly"].includes(recurrence.frequency) ? recurrence.frequency : "weekly",
+                endDate: recurrence.endDate || null,
+                nextPickupDate: recurrence.nextPickupDate || pickupDate
+            } : { enabled: false }
         });
 
         return res.status(201).json({
@@ -90,11 +101,28 @@ const getMyShipments = async (req, res) => {
             };
         }
         if (req.query.status) filter.status = req.query.status;
+        if (req.query.search) {
+            const search = new RegExp(req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+            const searchFilter = [
+                { goodsType: search },
+                { "pickupLocation.city": search },
+                { "deliveryLocation.city": search }
+            ];
+            if (mongoose.isValidObjectId(req.query.search.trim())) searchFilter.push({ _id: req.query.search.trim() });
+            filter.$and = [...(filter.$and || []), { $or: searchFilter }];
+        }
+        const sortMap = {
+            newest: { createdAt: -1 },
+            oldest: { createdAt: 1 },
+            pickup: { pickupDate: 1 },
+            weight: { weightKg: -1 }
+        };
+        const sort = sortMap[req.query.sort] || sortMap.newest;
 
         const [shipments, total] = await Promise.all([
         Shipment.find(filter)
             .populate("bookedVehicleId", "vehicleNumber vehicleType make model")
-            .sort({ createdAt: -1 })
+            .sort(sort)
             .skip((page - 1) * limit)
             .limit(limit),
         Shipment.countDocuments(filter)
@@ -189,7 +217,9 @@ const updateShipment = async (req, res) => {
             "weightKg",
             "dimensions",
             "description",
-            "pickupDate"
+            "pickupDate",
+            "stops",
+            "recurrence"
         ];
 
         allowedFields.forEach((field) => {
@@ -250,6 +280,13 @@ const cancelShipment = async (req, res) => {
                 const error = new Error("This shipment can no longer be cancelled");
                 error.statusCode = 400;
                 throw error;
+            }
+            if (req.body.reason?.trim()) {
+                await Booking.updateMany(
+                    { shipmentId: shipment._id },
+                    { $set: { cancellationReason: req.body.reason.trim(), cancelledAt: new Date() } },
+                    { session }
+                );
             }
 
             if (shipment.bookedVehicleId) {
@@ -389,7 +426,7 @@ const updateShipmentStatus = async (req, res) => {
                     }
                 },
                 {
-                    new: true,
+                    returnDocument: "after",
                     runValidators: true,
                     session
                 }
@@ -429,7 +466,7 @@ const updateShipmentStatus = async (req, res) => {
                         }
                     ],
                     {
-                        new: true,
+                        returnDocument: "after",
                         session,
                         updatePipeline: true
                     }
@@ -448,7 +485,7 @@ const updateShipmentStatus = async (req, res) => {
             "vehicleNumber vehicleType make model"
         );
 
-        await Notification.create({
+        await notify({
             userId: updatedShipment.senderId,
             type: "shipment_status",
             title: nextStatus === "delivered" ? "Shipment delivered" : "Shipment in transit",
@@ -477,11 +514,32 @@ const updateShipmentStatus = async (req, res) => {
     }
 };
 
+const exportShipmentsCsv = async (req, res) => {
+    try {
+        const shipments = await Shipment.find({ senderId: req.user.id })
+            .populate("bookedVehicleId", "vehicleNumber")
+            .sort({ createdAt: -1 });
+        sendCsv(res, "shipments.csv", [
+            { label: "Shipment ID", value: (item) => item._id },
+            { label: "Pickup", value: (item) => item.pickupLocation?.city || "" },
+            { label: "Delivery", value: (item) => item.deliveryLocation?.city || "" },
+            { label: "Goods", value: (item) => item.goodsType },
+            { label: "Weight kg", value: (item) => item.weightKg },
+            { label: "Status", value: (item) => item.status },
+            { label: "Vehicle", value: (item) => item.bookedVehicleId?.vehicleNumber || "" },
+            { label: "Pickup Date", value: (item) => item.pickupDate ? new Date(item.pickupDate).toISOString() : "" }
+        ], shipments);
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Unable to export shipments" });
+    }
+};
+
 module.exports = {
     createShipment,
     getMyShipments,
     getShipmentById,
     updateShipment,
     cancelShipment,
-    updateShipmentStatus
+    updateShipmentStatus,
+    exportShipmentsCsv
 };

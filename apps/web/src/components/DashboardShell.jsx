@@ -5,6 +5,7 @@ import BackButton from "./BackButton";
 import ThemeToggle from "./ThemeToggle";
 import ConfirmDialog from "./ConfirmDialog";
 import { useState } from "react";
+import HealthIndicator from "./HealthIndicator";
 
 function DashboardShell({ user, children, title, subtitle, dark, onToggleTheme, onLogout }) {
     const [logoutOpen, setLogoutOpen] = useState(false);
@@ -44,9 +45,11 @@ function DashboardShell({ user, children, title, subtitle, dark, onToggleTheme, 
                 <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-[#e5e5e5] bg-white px-4 sm:px-8">
                     <div><h1 className="text-[18px] font-semibold">{title}</h1>{subtitle && <p className="text-xs text-[#5e5e5e]">{subtitle}</p>}</div>
                     <div className="flex items-center gap-2">
+                        <HealthIndicator />
                         <ThemeToggle />
                         {onToggleTheme && <button onClick={onToggleTheme} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#efefef]" aria-label="Toggle theme">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>}
                         <Link to="/profile" className="flex h-10 w-10 items-center justify-center rounded-full bg-black text-sm font-semibold text-white">{user?.fullName?.charAt(0)?.toUpperCase() || "U"}</Link>
+                        <button onClick={() => setLogoutOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-[#efefef] text-[#5e5e5e] hover:bg-[#fde4e4] hover:text-[#b91c1c] lg:hidden" aria-label="Log out"><LogOut size={18} /></button>
                     </div>
                 </header>
                 <div className="mx-auto max-w-[1440px] p-4 pb-24 sm:p-8 lg:pb-8">

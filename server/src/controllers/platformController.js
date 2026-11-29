@@ -8,6 +8,7 @@ const Vehicle = require("../models/Vehicle");
 const Shipment = require("../models/Shipment");
 const Booking = require("../models/Booking");
 const User = require("../models/User");
+const { sendCsv } = require("../utils/csv");
 
 const toggleFavorite = async (req, res) => {
     const { vehicleId, pickupCity, deliveryCity } = req.body;
@@ -34,6 +35,11 @@ const getNotifications = async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const filter = { userId: req.user.id };
     if (req.query.unread === "true") filter.unread = true;
+    if (req.query.type) filter.type = req.query.type;
+    if (req.query.search) {
+        const search = new RegExp(req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$or = [{ title: search }, { message: search }];
+    }
     const [notifications, total, unreadCount] = await Promise.all([
         Notification.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
         Notification.countDocuments(filter),
@@ -54,7 +60,7 @@ const markNotificationRead = async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
         { _id: req.params.id, userId: req.user.id },
         { $set: { unread: false } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!notification) return res.status(404).json({ success: false, message: "Notification not found" });
     res.status(200).json({ success: true, notification });
@@ -109,6 +115,19 @@ const createMockPayment = async (req, res) => {
 const getPayments = async (req, res) => {
     const payments = await Payment.find({ senderId: req.user.id }).populate("bookingId").sort({ createdAt: -1 });
     res.status(200).json({ success: true, payments });
+};
+
+const exportPaymentsCsv = async (req, res) => {
+    const payments = await Payment.find({ senderId: req.user.id }).populate("bookingId").sort({ createdAt: -1 });
+    sendCsv(res, "payments.csv", [
+        { label: "Payment ID", value: (item) => item._id },
+        { label: "Invoice", value: (item) => item.invoiceNumber || "" },
+        { label: "Amount", value: (item) => item.amount || 0 },
+        { label: "Status", value: (item) => item.status },
+        { label: "Provider", value: (item) => item.provider },
+        { label: "Provider Payment ID", value: (item) => item.providerPaymentId || "" },
+        { label: "Date", value: (item) => item.createdAt ? new Date(item.createdAt).toISOString() : "" }
+    ], payments);
 };
 
 const getDashboardInsights = async (req, res) => {
@@ -215,4 +234,4 @@ const getDashboardInsights = async (req, res) => {
     }
 };
 
-module.exports = { toggleFavorite, getFavorites, getNotifications, markNotificationsRead, markNotificationRead, getPayments, getDashboardInsights, createOrGetConversation, getConversations, getMessages, sendMessage, createMockPayment };
+module.exports = { toggleFavorite, getFavorites, getNotifications, markNotificationsRead, markNotificationRead, getPayments, getDashboardInsights, createOrGetConversation, getConversations, getMessages, sendMessage, createMockPayment, exportPaymentsCsv };
